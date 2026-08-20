@@ -169,6 +169,13 @@
   // ========== 对外接口（供 index.html 使用） ==========
   function resetKB() { _kbPromise = null; }
 
+  // 省流模式：知识库强匹配（score>=5）时直接答，不调 AI（省 token）
+  function isSaveMode() {
+    try {
+      return !!(JSON.parse(localStorage.getItem(LS_SET) || "{}").saveMode);
+    } catch { return false; }
+  }
+
   window.SDJU = {
     CONFIG,
     loadKB,
@@ -178,6 +185,7 @@
     rankItems,
     callAI,
     aiMaybeAvailable,
+    isSaveMode,
     getSettings,
     saveSettings,
     LS_KB,
