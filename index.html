@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>电机临港·AI生活助手</title>
+  <meta name="description" content="上海电机学院临港校区新生生活助手：报到、交通、食堂、宿舍、快递、医疗、校园网、军训、周边商圈，AI 秒答 + 点位一键导航。" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1660b8" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo">⚡</div>
+    <h1>电机临港·AI生活助手
+      <div class="sub">上海电机学院临港校区 · 校外生活 + 新生服务</div>
+    </h1>
+    <button class="icon-btn" id="btnShare" title="分享链接" aria-label="分享">🔗</button>
+    <button class="icon-btn" id="btnSettings" title="设置（AI 网关 / 本地 Key）" aria-label="设置">⚙️</button>
+  </header>
+
+  <!-- Tab 栏 -->
+  <nav class="tabbar">
+    <button class="tab on" data-tab="chat">💬 问助手</button>
+    <button class="tab" data-tab="poi">🗺️ 校外点位</button>
+  </nav>
+
+  <!-- 问助手视图 -->
+  <main id="view-chat">
+    <div class="chips" id="chips">
+      <button class="chip">新生哪天报到？</button>
+      <button class="chip">报到日清单</button>
+      <button class="chip">怎么坐地铁到学校？</button>
+      <button class="chip">食堂几点开饭？</button>
+      <button class="chip">快递在哪取？</button>
+      <button class="chip">校内看病去哪？</button>
+      <button class="chip">校园网怎么连？</button>
+      <button class="chip">附近有什么好玩的？</button>
+    </div>
+
+    <div class="chat" id="chat" aria-live="polite"></div>
+  </main>
+
+  <!-- 校外点位视图 -->
+  <main id="view-poi" style="display:none">
+    <div class="chips" id="poiChips"></div>
+    <div class="poi-search">
+      <input type="search" id="poiSearch" placeholder="搜点位，如：蓝鲸 / 食堂 / 快递…" />
+    </div>
+    <div class="poi-list" id="poiList"></div>
+    <div class="footer-note">点位均支持一键高德导航（免费）· 数据置信度见卡片徽章</div>
+  </main>
+
+  <div class="inputbar" id="inputbar">
+    <div class="wrap">
+      <textarea id="input" rows="1" placeholder="问问校园生活，比如：蓝鲸世界怎么去？" enterkeyhint="send"></textarea>
+      <button class="send" id="btnSend" aria-label="发送">➤</button>
+    </div>
+    <div class="footer-note">
+      校内找楼用官方 3D 地图 · <a href="admin.html">数据管理</a> · <a href="#" id="linkReset">清空对话</a>
+    </div>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-mask" id="mask">
+    <div class="modal">
+      <h2>⚙️ 设置（AI 问答开关）</h2>
+      <div class="field">
+        <label>AI 网关地址（公开地址，不是密钥）</label>
+        <input id="setGateway" placeholder="留空 = 用网站自带网关（/api/chat）" />
+        <div class="tip">纯静态托管（如 Netlify Drop）时，把 worker.js 部署后得到的 https://xxx.workers.dev 填这里，访客就都能用真 AI。</div>
+      </div>
+      <div class="field">
+        <label>本地试用 Key（DeepSeek API Key，仅存这台浏览器）</label>
+        <input id="setKey" type="password" placeholder="sk-..." />
+        <div class="tip">只在你自己电脑上试用真 AI 用；发布给别人用时，务必改用上面的网关方式，别把 Key 发给别人。</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn ghost" id="btnClearSet">清除设置</button>
+        <button class="btn" id="btnSaveSet">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data/kb.fallback.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var chatEl = document.getElementById("chat");
+      var inputEl = document.getElementById("input");
+      var btnSend = document.getElementById("btnSend");
+      var sending = false;
+
+      // ========== 通用 ==========
+      function esc(s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function toast(msg) {
+        var t = document.querySelector(".toast");
+        if (!t) { t = document.createElement("div"); t.className = "toast"; document.body.appendChild(t); }
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(function () { t.classList.remove("show"); }, 2600);
+      }
+
+      // ========== 聊天渲染 ==========
+      function addMsg(role, text, badge, badgeClass, hint) {
+        var div = document.createElement("div");
+        div.className = "msg " + role;
+        var badgeHtml = badge
+          ? '<span class="badge ' + (badgeClass || "") + '">' + esc(badge) + "</span>"
+          : "";
+        var hintHtml = hint ? '<span class="hint">' + esc(hint) + "</span>" : "";
+        div.innerHTML =
+          '<div class="avatar">' + (role === "user" ? "我" : "⚡") + "</div>" +
+          '<div class="bubble">' + esc(text) + badgeHtml + hintHtml + "</div>";
+        chatEl.appendChild(div);
+        chatEl.scrollIntoView({ block: "end", behavior: "smooth" });
+      }
+      function addTyping() {
+        var div = document.createElement("div");
+        div.className = "msg bot typing";
+        div.id = "typing";
+        div.innerHTML = '<div class="avatar">⚡</div><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+        chatEl.appendChild(div);
+      }
+      function removeTyping() { var t = document.getElementById("typing"); if (t) t.remove(); }
+
+      // ========== 问答主流程 ==========
+      async function handleSend(text) {
+        text = (text || "").trim();
+        if (!text || sending) return;
+        sending = true;
+        btnSend.disabled = true;
+        inputEl.value = "";
+        autoGrow();
+        addMsg("user", text);
+        addTyping();
+
+        try {
+          var kb = await SDJU.loadKB();
+          // 1) 寒暄
+          var g = SDJU.matchGreeting(kb, text);
+          if (g) { removeTyping(); addMsg("bot", g.answer, "知识库·寒暄", "kb"); return; }
+          // 2) 特殊规则（校内导航引导 / 报到日清单）
+          var sp = SDJU.matchSpecial(kb, text);
+          if (sp) { removeTyping(); addMsg("bot", sp.answer, "官方指引", "kb"); return; }
+          // 3) 真 AI（优先）
+          var ranked = SDJU.rankItems(kb.items, text);
+          var aiText = null, aiErr = "";
+          if (SDJU.aiMaybeAvailable()) {
+            try { aiText = await SDJU.callAI(text, ranked.slice(0, 6)); }
+            catch (e) { aiErr = e.message; }
+          } else { aiErr = "未配置 AI 网关/Key"; }
+          if (aiText) {
+            removeTyping();
+            addMsg("bot", aiText, "DeepSeek AI", "ai", aiErr ? "（首个网关失败，已自动切换）" : "");
+            return;
+          }
+          // 4) 知识库兜底
+          var top = ranked[0];
+          if (top && top.score >= 3) {
+            removeTyping();
+            var note = top.item.verified ? "" : "\n\n（这条信息置信度中低，开学实勘后可在「数据管理」里校准）";
+            addMsg("bot", top.item.answer + note, "知识库兜底", "kb", aiErr ? "AI 没连通：" + aiErr : "");
+            return;
+          }
+          removeTyping();
+          addMsg("bot",
+            "抱歉，这个问题我暂时答不上来（AI 未连通，知识库里也没有现成答案）。你可以：\n① 稍后重试；\n② 查学校官网 www.sdju.edu.cn；\n③ 到「数据管理」页补充这条信息。",
+            "未命中", "miss", aiErr ? "原因：" + aiErr : "");
+        } catch (e) {
+          removeTyping();
+          addMsg("bot", "出错了：" + (e && e.message ? e.message : e), "错误", "miss");
+        } finally {
+          sending = false;
+          btnSend.disabled = false;
+          inputEl.focus();
+        }
+      }
+
+      // ========== 输入 ==========
+      function autoGrow() {
+        inputEl.style.height = "auto";
+        inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + "px";
+      }
+      inputEl.addEventListener("input", autoGrow);
+      inputEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(inputEl.value); }
+      });
+      btnSend.addEventListener("click", function () { handleSend(inputEl.value); });
+      document.getElementById("chips").addEventListener("click", function (e) {
+        if (e.target.classList.contains("chip")) handleSend(e.target.textContent);
+      });
+      document.getElementById("linkReset").addEventListener("click", function (e) {
+        e.preventDefault();
+        chatEl.innerHTML = "";
+        addMsg("bot", "你好呀！我是电机临港校区的 AI 生活助手。报到、交通、食堂、宿舍、快递、看病、上网……想问什么直接说，也可以点上面的快捷问题。", "知识库·欢迎", "kb");
+      });
+
+      // ========== Tab 切换 ==========
+      var curTab = "chat";
+      var tabs = document.querySelectorAll(".tab");
+      var viewChat = document.getElementById("view-chat");
+      var viewPoi = document.getElementById("view-poi");
+      var inputbar = document.getElementById("inputbar");
+      function switchTab(t) {
+        curTab = t;
+        tabs.forEach(function (b) { b.classList.toggle("on", b.dataset.tab === t); });
+        viewChat.style.display = t === "chat" ? "" : "none";
+        viewPoi.style.display = t === "poi" ? "" : "none";
+        inputbar.style.display = t === "chat" ? "" : "none";
+        if (t === "poi") renderPoi();
+      }
+      tabs.forEach(function (b) {
+        b.addEventListener("click", function () { switchTab(b.dataset.tab); });
+      });
+
+      // ========== 校外点位页 ==========
+      var poiCat = "all";
+      function poiItems(kb) {
+        return (kb.items || []).filter(function (i) { return i.name && i.addr; });
+      }
+      function poiCats(items) {
+        var seen = [], out = [];
+        items.forEach(function (i) {
+          if (seen.indexOf(i.category) < 0) { seen.push(i.category); out.push(i.category); }
+        });
+        return out;
+      }
+      function renderPoiChips(items) {
+        var wrap = document.getElementById("poiChips");
+        var html = '<button class="chip' + (poiCat === "all" ? " on" : "") + '" data-cat="all">全部</button>';
+        poiCats(items).forEach(function (c) {
+          html += '<button class="chip' + (poiCat === c ? " on" : "") + '" data-cat="' + esc(c) + '">' + esc(c) + "</button>";
+        });
+        wrap.innerHTML = html;
+      }
+      function renderPoi() {
+        SDJU.loadKB().then(function (kb) {
+          var items = poiItems(kb);
+          renderPoiChips(items);
+          var kw = (document.getElementById("poiSearch").value || "").trim().toLowerCase();
+          var list = items.filter(function (i) {
+            if (poiCat !== "all" && i.category !== poiCat) return false;
+            if (!kw) return true;
+            var hay = (i.name + " " + (i.addr || "") + " " + (i.keywords || []).join(" ") + " " + (i.answer || "")).toLowerCase();
+            return hay.indexOf(kw) >= 0;
+          });
+          var el = document.getElementById("poiList");
+          if (!list.length) {
+            el.innerHTML = '<div class="empty">没有匹配的点位，换个词试试～</div>';
+            return;
+          }
+          el.innerHTML = list.map(function (i) {
+            var confBadge = i.conf === "h"
+              ? '<span class="v-badge yes">高置信</span>'
+              : '<span class="v-badge no">' + (i.conf === "m" ? "中置信" : "待确认") + "</span>";
+            var how = i.how ? '<div class="poi-how">🚌 ' + esc(i.how) + "</div>" : "";
+            var promo = i.promo ? '<div class="poi-promo">🎁 ' + esc(i.promo) + "</div>" : "";
+            var kw2 = encodeURIComponent(i.addr || i.name);
+            return (
+              '<div class="poi">' +
+                '<div class="poi-top"><b>' + esc(i.name) + "</b>" + confBadge +
+                  '<span class="poi-cat">' + esc(i.category) + "</span></div>" +
+                '<div class="poi-addr">📍 ' + esc(i.addr) + "</div>" +
+                '<div class="poi-info">' + esc(i.info || "") + "</div>" +
+                how + promo +
+                '<div class="poi-acts">' +
+                  '<a class="act-nav" href="https://uri.amap.com/search?keyword=' + kw2 + '" target="_blank" rel="noopener">🧭 高德导航</a>' +
+                  '<button class="act-copy" data-name="' + esc(i.name) + '" data-addr="' + esc(i.addr) + '">📋 复制地址</button>' +
+                "</div>" +
+              "</div>"
+            );
+          }).join("");
+        });
+      }
+      document.getElementById("poiChips").addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-cat]");
+        if (!b) return;
+        poiCat = b.dataset.cat;
+        renderPoi();
+      });
+      document.getElementById("poiSearch").addEventListener("input", renderPoi);
+      document.getElementById("poiList").addEventListener("click", function (e) {
+        var btn = e.target.closest(".act-copy");
+        if (!btn) return;
+        var txt = btn.dataset.name + "：" + btn.dataset.addr;
+        function done() { toast("已复制：「" + txt + "」，去高德/微信粘贴搜索"); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(done, done);
+        } else { done(); }
+      });
+
+      // ========== 分享 & PWA ==========
+      document.getElementById("btnShare").addEventListener("click", function () {
+        var url = location.href;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () {
+            toast("已复制链接 ✅ 去微信/新生群粘贴；想要二维码：微信里把链接发给自己，长按消息选「更多→生成二维码」");
+          }, function () { toast("链接：" + url); });
+        } else { toast("链接：" + url); }
+      });
+      if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      }
+
+      // ========== 设置 ==========
+      var mask = document.getElementById("mask");
+      function openSettings() {
+        var s = SDJU.getSettings();
+        document.getElementById("setGateway").value = s.gateway || "";
+        document.getElementById("setKey").value = s.key || "";
+        mask.classList.add("show");
+      }
+      document.getElementById("btnSettings").addEventListener("click", openSettings);
+      mask.addEventListener("click", function (e) { if (e.target === mask) mask.classList.remove("show"); });
+      document.getElementById("btnSaveSet").addEventListener("click", function () {
+        SDJU.saveSettings({
+          gateway: document.getElementById("setGateway").value.trim(),
+          key: document.getElementById("setKey").value.trim()
+        });
+        mask.classList.remove("show");
+        toast("已保存。下次提问即生效。");
+      });
+      document.getElementById("btnClearSet").addEventListener("click", function () {
+        localStorage.removeItem(SDJU.LS_SET);
+        document.getElementById("setGateway").value = "";
+        document.getElementById("setKey").value = "";
+        toast("已清除设置（回到知识库兜底模式）");
+      });
+
+      // ========== 启动欢迎 ==========
+      (async function () {
+        try {
+          var kb = await SDJU.loadKB();
+          var n = poiItems(kb).length;
+          addMsg("bot",
+            "你好呀！我是电机临港校区的 AI 生活助手 ⚡\n" +
+            "知识库现有 " + (kb.items || []).length + " 条信息，其中校外点位 " + n + " 个（支持一键高德导航，切到「🗺️ 校外点位」页查看）。\n" +
+            "官方 3D 地图管校内找楼（gis.sdju.edu.cn），我管校外生活+新生服务。想问什么直接输入，或点上面的快捷问题。",
+            "知识库·欢迎", "kb");
+        } catch (e) {
+          addMsg("bot", "你好呀！有问题直接问我吧。", "知识库·欢迎", "kb");
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>数据管理 · 电机临港AI生活助手</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗂️</text></svg>" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo">🗂️</div>
+    <h1>知识库数据管理
+      <div class="sub">开学实勘后，在这里增删改校园生活点位</div>
+    </h1>
+    <a href="index.html" style="color:#fff;font-size:13px;text-decoration:none;background:rgba(255,255,255,.15);padding:6px 12px;border-radius:8px;">← 返回问答</a>
+  </header>
+
+  <main>
+    <div class="admin-stats" id="stats">加载中…</div>
+
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="搜索问题 / 答案 / 关键词…" />
+      <select id="catFilter"><option value="">全部类别</option></select>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="btnAdd">＋ 新增条目</button>
+      <button class="btn ok" id="btnExport">导出 kb.json</button>
+      <button class="btn ghost" id="btnImport">导入 kb.json</button>
+      <button class="btn ghost" id="btnPending">🧭 只看待实勘</button>
+      <button class="btn ghost" id="btnReset">恢复默认</button>
+      <input type="file" id="file" accept=".json,application/json" style="display:none" />
+    </div>
+
+    <div class="kb-list" id="kbList"></div>
+  </main>
+
+  <!-- 编辑弹窗 -->
+  <div class="modal-mask" id="mask">
+    <div class="modal">
+      <h2 id="modalTitle">新增条目</h2>
+      <form id="form" onsubmit="return false">
+        <div class="field">
+          <label>类别</label>
+          <input id="fCategory" list="catList" placeholder="如：报到入学 / 食堂餐饮 / 快递网购…" />
+          <datalist id="catList"></datalist>
+        </div>
+        <div class="field">
+          <label>位置/地址（选填）</label>
+          <input id="fAddr" placeholder="如：方竹路888弄 / 校内菜鸟驿站" />
+        </div>
+        <div class="field">
+          <label>触发关键词（用逗号或空格分开，越全越准）</label>
+          <input id="fKeywords" placeholder="如：快递，取件，驿站" />
+        </div>
+        <div class="field">
+          <label>问题 / 场景</label>
+          <input id="fQuestion" placeholder="如：快递在哪取？" />
+        </div>
+        <div class="field">
+          <label>答案（大白话，别编造，不确定就写"以现场/通知为准"）</label>
+          <textarea id="fAnswer" placeholder="如：快递送到校内菜鸟驿站，凭取件码取件。"></textarea>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="fVerified" style="width:auto;margin-right:6px" />已实勘核实</label>
+        </div>
+        <div class="field">
+          <label>信息来源</label>
+          <input id="fSource" placeholder="如：实勘 / 官网 / 公众号" />
+        </div>
+        <div class="btn-row">
+          <button class="btn ghost" id="btnCancelForm">取消</button>
+          <button class="btn" id="btnSaveForm">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="data/kb.fallback.js"></script>
+  <script src="assets/app.js"></script>
+  <script src="assets/admin.js"></script>
+</body>
+</html>

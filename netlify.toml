@@ -1,0 +1,10 @@
+# Netlify 配置：/api/chat → Netlify Function（AI 网关）
+# 用途：让网站和 AI 网关同域名（国内可访问、无跨域问题）
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/chat"
+  to = "/.netlify/functions/chat"
+  status = 200
