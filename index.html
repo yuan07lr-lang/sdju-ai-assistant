@@ -76,6 +76,10 @@
         <input id="setKey" type="password" placeholder="sk-..." />
         <div class="tip">只在你自己电脑上试用真 AI 用；发布给别人用时，务必改用上面的网关方式，别把 Key 发给别人。</div>
       </div>
+      <div class="field">
+        <label><input type="checkbox" id="setSave" style="width:auto;margin-right:6px" />省流模式：知识库能答对的直接答，不花钱调 AI（推荐开启）</label>
+        <div class="tip">开启后：高分匹配的常见问题走知识库（免费）；答不上来的才调 DeepSeek（花几厘钱）。每月能省 70% 以上。</div>
+      </div>
       <div class="btn-row">
         <button class="btn ghost" id="btnClearSet">清除设置</button>
         <button class="btn" id="btnSaveSet">保存</button>
@@ -150,8 +154,15 @@
           // 2) 特殊规则（校内导航引导 / 报到日清单）
           var sp = SDJU.matchSpecial(kb, text);
           if (sp) { removeTyping(); addMsg("bot", sp.answer, "官方指引", "kb"); return; }
-          // 3) 真 AI（优先）
+          // 3) 省流模式：知识库强匹配直接答（免费），不调 AI
           var ranked = SDJU.rankItems(kb.items, text);
+          var top = ranked[0];
+          if (SDJU.isSaveMode() && top && top.score >= 5) {
+            removeTyping();
+            addMsg("bot", top.item.answer + (top.item.verified ? "" : "\n\n（这条信息置信度中低，开学实勘后可在「数据管理」里校准）"), "知识库·省流", "kb");
+            return;
+          }
+          // 4) 真 AI（优先）
           var aiText = null, aiErr = "";
           if (SDJU.aiMaybeAvailable()) {
             try { aiText = await SDJU.callAI(text, ranked.slice(0, 6)); }
@@ -316,6 +327,7 @@
         var s = SDJU.getSettings();
         document.getElementById("setGateway").value = s.gateway || "";
         document.getElementById("setKey").value = s.key || "";
+        document.getElementById("setSave").checked = !!s.saveMode;
         mask.classList.add("show");
       }
       document.getElementById("btnSettings").addEventListener("click", openSettings);
@@ -323,7 +335,8 @@
       document.getElementById("btnSaveSet").addEventListener("click", function () {
         SDJU.saveSettings({
           gateway: document.getElementById("setGateway").value.trim(),
-          key: document.getElementById("setKey").value.trim()
+          key: document.getElementById("setKey").value.trim(),
+          saveMode: document.getElementById("setSave").checked
         });
         mask.classList.remove("show");
         toast("已保存。下次提问即生效。");
