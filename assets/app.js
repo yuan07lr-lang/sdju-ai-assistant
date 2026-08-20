@@ -119,7 +119,8 @@
     const endpoints = [];
     if (saved.gateway) endpoints.push(saved.gateway.trim().replace(/\/+$/, "") + "/chat");
     if (CONFIG.AI_GATEWAY) endpoints.push(CONFIG.AI_GATEWAY.trim().replace(/\/+$/, "") + "/chat");
-    endpoints.push("/api/chat"); // 同源网关（Cloudflare Pages Functions / 本地 server.js）
+    endpoints.push("/api/chat");                       // 同源网关（Netlify 函数 / 本地 server.js）
+    endpoints.push("/.netlify/functions/chat");        // Netlify 函数直连兜底
 
     for (const ep of endpoints) {
       try {
@@ -159,10 +160,10 @@
     throw new Error(errors.join("；") || "AI 不可用");
   }
 
-  // 是否有可能走真 AI（避免没配置时白白等待网关超时）
+  // 是否有可能走真 AI：同源 /api/chat（Netlify 函数）也算候选，
+  // 所以总是尝试 AI；连不上会快速回退知识库，不会白等。
   function aiMaybeAvailable() {
-    const s = getSettings();
-    return !!(s.gateway || s.key) || !!CONFIG.AI_GATEWAY;
+    return true;
   }
 
   // ========== 对外接口（供 index.html 使用） ==========
